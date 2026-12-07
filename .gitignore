@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+client_secret.json
+token.json
+output/
+*.mp4
+*.wav
+*.mp3
+*.srt
