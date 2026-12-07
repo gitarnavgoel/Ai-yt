@@ -65,7 +65,7 @@ Return strict JSON matching this schema:
   "scenes": [
     {{
       "scene_number": 1,
-      "narration_segment": "14-18 spoken words for this ~7-9 second scene",
+      "narration_segment": "9-12 spoken words for this ~7-9 second scene",
       "video_prompt": "Vertical 9:16 Pixar-style 3D animated motion shot with clear character movement and gentle camera motion, vibrant colors, expressive cute characters, kid-friendly, NO on-screen text, NO letters, NO watermarks."
     }}
   ]
@@ -73,7 +73,7 @@ Return strict JSON matching this schema:
 
 Rules:
 - Exactly {SCENE_COUNT} scenes.
-- Each scene's narration_segment MUST be 14-18 spoken words so the total Short runs 30-38 seconds across {SCENE_COUNT} scenes.
+- Each scene's narration_segment MUST be 9-12 spoken words so the total Short runs 30-38 seconds across {SCENE_COUNT} scenes.
 - Scene 1 must hook kids immediately in the first 2 seconds.
 - Scene {SCENE_COUNT} must wrap up with a cheerful payoff and a quick subscribe callout.
 - Every video_prompt MUST describe visible character motion (waving, jumping, swimming, blinking, flying) for AI video generation.
