@@ -4,6 +4,7 @@ import argparse
 from datetime import datetime
 import json
 from config import OUTPUT_DIR, SLOTS
+from instagram_uploader import upload_reel
 from media_generator import generate_beat_audio_clips, generate_scene_visuals
 from script_generator import generate_short_plan, save_topic_to_history
 from video_editor import render_final_short
@@ -45,6 +46,11 @@ def run_slot(slot_name: str, dry_run: bool = False) -> None:
         description=plan["description"],
         tags=plan["tags"],
         made_for_kids=slot.made_for_kids,
+    )
+    upload_reel(
+        video_path=final_mp4,
+        title=plan["title"],
+        description=plan["description"],
     )
     save_topic_to_history(slot_name, plan["topic"])
 

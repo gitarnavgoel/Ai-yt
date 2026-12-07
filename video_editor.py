@@ -151,7 +151,7 @@ def _render_scene_segment(
             "-ac",
             "2",
             "-b:a",
-            "192k",
+            "128k",
             str(out_segment),
         ],
         check=True,
