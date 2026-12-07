@@ -34,8 +34,8 @@ jobs:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install FFmpeg and Hindi fonts
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg fonts-noto-core fonts-lohit-deva
 
       - name: Install Python dependencies
         run: pip install -r requirements.txt
@@ -68,8 +68,9 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
           FAL_KEY: ${{ secrets.FAL_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           VIDEO_PROVIDER: ${{ vars.VIDEO_PROVIDER || 'auto' }}
-          SPEECH_LANGUAGE: ${{ vars.SPEECH_LANGUAGE || 'english' }}
+          SPEECH_LANGUAGE: ${{ vars.SPEECH_LANGUAGE || 'hindi' }}
           YOUTUBE_PRIVACY_STATUS: ${{ vars.YOUTUBE_PRIVACY_STATUS || 'public' }}
         run: python main.py --slot "${{ steps.pick_slot.outputs.slot }}"
 

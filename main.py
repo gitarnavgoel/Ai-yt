@@ -4,14 +4,14 @@ import argparse
 from datetime import datetime
 import json
 from config import OUTPUT_DIR, SLOTS
-from media_generator import generate_scene_audio_clips, generate_scene_visuals
+from media_generator import generate_beat_audio_clips, generate_scene_visuals
 from script_generator import generate_short_plan, save_topic_to_history
 from video_editor import render_final_short
 from youtube_uploader import get_youtube_service, privatize_existing_videos, upload_short
 
 
 def run_slot(slot_name: str, dry_run: bool = False) -> None:
-    """Generate a complete synced Kids Short for the requested slot and optionally upload it."""
+    """Generate a complete beat-synced Kids Short for the requested slot and optionally upload it."""
     slot = SLOTS[slot_name]
     run_id = datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir = OUTPUT_DIR / f"{slot_name}_{run_id}"
@@ -19,23 +19,18 @@ def run_slot(slot_name: str, dry_run: bool = False) -> None:
 
     print(f"[{slot_name}] Generating Kids Short script ({slot.theme})...")
     plan = generate_short_plan(slot)
-    (run_dir / "plan.json").write_text(json.dumps(plan, indent=2), encoding="utf-8")
+    (run_dir / "plan.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(f"[{slot_name}] Synthesizing per-scene AI speech...")
-    audio_clips = generate_scene_audio_clips(
-        scenes=plan["scenes"],
-        voice_style=plan["narration_voice_style"],
-        audio_dir=run_dir / "audio",
-    )
+    print(f"[{slot_name}] Synthesizing per-beat AI speech...")
+    scene_beats = generate_beat_audio_clips(plan["scenes"], run_dir / "audio")
 
     print(f"[{slot_name}] Generating 9:16 scene visuals...")
     visual_paths = generate_scene_visuals(plan["scenes"], run_dir / "visuals")
 
-    print(f"[{slot_name}] Rendering exact-synced 9:16 Short with captions...")
+    print(f"[{slot_name}] Rendering exact-synced 9:16 Short with ASS captions...")
     final_mp4 = render_final_short(
         visual_paths=visual_paths,
-        audio_clips=audio_clips,
-        scenes=plan["scenes"],
+        scene_beats=scene_beats,
         output_mp4=run_dir / "final_short.mp4",
     )
     print(f"[{slot_name}] Ready: {final_mp4}")

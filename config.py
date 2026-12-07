@@ -14,7 +14,7 @@ HISTORY_FILE = BASE_DIR / "topic_history.json"
 # Video & speech providers
 # VIDEO_PROVIDER: "auto" (tries veo -> replicate -> fal -> pollinations), or force "veo" | "replicate" | "fal" | "pollinations"
 VIDEO_PROVIDER = os.getenv("VIDEO_PROVIDER", "auto").strip().lower()
-SPEECH_LANGUAGE = os.getenv("SPEECH_LANGUAGE", "english").strip().lower()
+SPEECH_LANGUAGE = os.getenv("SPEECH_LANGUAGE", "hindi").strip().lower()
 
 # Gemini script & TTS fallback chains (verified on AI Studio v1beta)
 SCRIPT_MODEL = os.getenv("SCRIPT_MODEL", "gemini-3.5-flash-lite")
@@ -32,6 +32,7 @@ REPLICATE_API_TOKEN = os.getenv("REPLICATE_API_TOKEN", "").strip()
 REPLICATE_VIDEO_MODEL = os.getenv("REPLICATE_VIDEO_MODEL", "wavespeedai/wan-2.1-t2v-480p")
 FAL_KEY = os.getenv("FAL_KEY", "").strip()
 FAL_VIDEO_MODEL = os.getenv("FAL_VIDEO_MODEL", "fal-ai/wan-t2v")
+PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 
 # Video output specifications (9:16 YouTube Shorts, 4 scenes x ~8s = 30-38s)
 SCENE_COUNT = 4

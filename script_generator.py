@@ -1,4 +1,4 @@
-"""Generate unique 30-40 second Kids Shorts scripts, AI video prompts, and SEO metadata."""
+"""Generate unique 30-38s clickbait-style Hindi/English Kids Shorts scripts."""
 
 import json
 from pathlib import Path
@@ -24,32 +24,37 @@ def save_topic_to_history(slot_name: str, topic: str, history_path: Path = HISTO
 
 
 def generate_short_plan(slot: SlotConfig) -> dict:
-    """Create a 4-scene 30-38s Kids Short script with motion-rich AI video prompts."""
+    """Create a 4-scene, 8-beat Kids Short script with clickbait hook and motion prompts."""
     history = load_history()
     recent_topics = history.get(slot.slot_name, [])[-20:]
     avoid_text = ", ".join(recent_topics) if recent_topics else "None yet"
 
     if slot.theme == "kids_facts":
         theme_guidance = (
-            "Write a joyful, safe, mind-blowing fun fact Short for kids aged 5-10 "
-            "(animals, space, oceans, dinosaurs, or everyday science)."
+            "Create an exciting, mind-blowing, kid-safe fun fact Short (animals, space, dinosaurs, "
+            "or ocean mysteries) with a strong curiosity-gap clickbait hook."
         )
     else:
         theme_guidance = (
-            "Write a magical, heartwarming 3D storybook mini-adventure for kids aged 4-9 "
-            "with cute characters, wonder, and a sweet positive ending."
+            "Create a thrilling, heartwarming 3D storybook mini-adventure for kids with a surprise "
+            "curiosity hook and an unforgettable happy twist ending."
         )
 
-    language_rule = (
-        "Write narration_segment, title, and description in natural, simple, cheerful conversational Hindi "
-        "(Devanagari script) that Indian kids love, while keeping video_prompt in vivid descriptive English."
-        if SPEECH_LANGUAGE == "hindi"
-        else "Write narration_segment, title, description, and video_prompt in natural, energetic English."
-    )
+    if SPEECH_LANGUAGE == "hindi":
+        language_rule = (
+            "Write every narration_beats line, title, and description in natural, lively, simple Hindi "
+            "(Devanagari script only—NO English words, NO emojis, and NO instructions inside narration_beats). "
+            "Write video_prompt and stock_search_query in English."
+        )
+    else:
+        language_rule = (
+            "Write narration_beats, title, description, video_prompt, and stock_search_query in energetic English "
+            "(NO emojis or instructions inside narration_beats)."
+        )
 
     prompt = f"""
-You are a top YouTube Kids Shorts producer.
-Create ONE original 30 to 38 second YouTube Short for the '{slot.theme}' category.
+You are a viral YouTube Kids Shorts producer.
+Create ONE original 30 to 36 second YouTube Short for the '{slot.theme}' category.
 Tone: {slot.tone}
 Guidance: {theme_guidance}
 Language rule: {language_rule}
@@ -58,26 +63,28 @@ Previously used topics to strictly avoid: {avoid_text}
 Return strict JSON matching this schema:
 {{
   "topic": "Short unique topic identifier in English (5-8 words)",
-  "title": "High-CTR, kid-friendly curiosity title <= 75 chars ending with #shorts",
-  "description": "2 engaging kid-friendly sentences + 6 high-discovery Kids Shorts hashtags (#Shorts #KidsShorts #KidsLearning #AnimationForKids #FunFactsForKids #KidsStories)",
-  "tags": ["shorts", "kidsshorts", "kidslearning", "animationforkids", "kidsstories", "funfacts", "kidsvideo", "familyfriendly"],
-  "narration_voice_style": "Cheerful, warm, expressive storyteller voice for kids",
+  "title": "Irresistible kid-safe clickbait curiosity title <= 75 chars ending with #shorts",
+  "description": "2 engaging curiosity sentences + 6 discovery hashtags (#Shorts #KidsShorts #HindiKids #KidsStories #KidsLearning #AnimationForKids)",
+  "tags": ["shorts", "kidsshorts", "hindikids", "kidslearning", "kidsstories", "animationforkids", "funfacts", "familyfriendly"],
   "scenes": [
     {{
       "scene_number": 1,
-      "narration_segment": "9-12 spoken words for this ~7-9 second scene",
-      "video_prompt": "Vertical 9:16 Pixar-style 3D animated motion shot with clear character movement and gentle camera motion, vibrant colors, expressive cute characters, kid-friendly, NO on-screen text, NO letters, NO watermarks."
+      "narration_beats": [
+        "First punchy 10-13 word spoken hook sentence.",
+        "Second punchy 10-13 word spoken reveal sentence."
+      ],
+      "video_prompt": "Vertical 9:16 Pixar-style 3D animated character in dynamic motion, single cute clear subject, expressive eyes, vibrant colors, clean background, NO text, NO buttons, NO letters, NO watermarks.",
+      "stock_search_query": "2-3 word real video search query matching this scene (e.g., cute baby panda)"
     }}
   ]
 }}
 
 Rules:
 - Exactly {SCENE_COUNT} scenes.
-- Each scene's narration_segment MUST be 9-12 spoken words so the total Short runs 30-38 seconds across {SCENE_COUNT} scenes.
-- Scene 1 must hook kids immediately in the first 2 seconds.
-- Scene {SCENE_COUNT} must wrap up with a cheerful payoff and a quick subscribe callout.
-- Every video_prompt MUST describe visible character motion (waving, jumping, swimming, blinking, flying) for AI video generation.
-- Keep everything 100% family-friendly and safe for children.
+- Each scene MUST have exactly 2 spoken sentences in narration_beats (10-13 words per beat, ~80-100 words total so the video runs 30-36 seconds).
+- NEVER put instructions like 'Read this' or tone descriptions inside narration_beats.
+- Scene 1 beat 1 must be a shocking/curious kid-friendly hook (e.g., '99% बच्चे ये अनोखी बात नहीं जानते!').
+- Scene {SCENE_COUNT} beat 2 must end with an exciting reveal and a quick subscribe callout.
 """.strip()
 
     client = get_genai_client(api_version="v1beta")
@@ -87,12 +94,21 @@ Rules:
         contents=prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
-            temperature=0.9,
+            temperature=0.85,
         ),
     )
 
     plan = json.loads(response.text)
-    if len(plan.get("scenes", [])) != SCENE_COUNT:
-        raise ValueError(f"Expected {SCENE_COUNT} scenes from script generator, got {len(plan.get('scenes', []))}")
-    plan["full_narration"] = " ".join(s["narration_segment"].strip() for s in plan["scenes"])
+    scenes = plan.get("scenes", [])
+    if len(scenes) != SCENE_COUNT:
+        raise ValueError(f"Expected {SCENE_COUNT} scenes from script generator, got {len(scenes)}")
+
+    for scene in scenes:
+        beats = [b.strip() for b in scene.get("narration_beats", []) if b.strip()]
+        if not beats:
+            raise ValueError(f"Scene {scene.get('scene_number')} has empty narration_beats")
+        scene["narration_beats"] = beats
+        scene["narration_segment"] = " ".join(beats)
+
+    plan["full_narration"] = " ".join(s["narration_segment"] for s in scenes)
     return plan

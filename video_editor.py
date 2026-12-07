@@ -1,6 +1,7 @@
-"""Assemble 9:16 vertical Shorts with per-scene exact audio-video-caption sync."""
+"""Assemble 9:16 Shorts with exact beat-level audio sync, smooth motion, and Hindi/English ASS captions."""
 
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import imageio_ffmpeg
@@ -12,52 +13,92 @@ def get_ffmpeg_binary() -> str:
     return shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
 
 
-def format_srt_time(seconds: float) -> str:
-    """Format seconds into SRT timestamp HH:MM:SS,mmm."""
-    millis = max(0, int(round(seconds * 1000)))
-    hrs, rem = divmod(millis, 3_600_000)
-    mins, rem = divmod(rem, 60_000)
-    secs, ms = divmod(rem, 1000)
-    return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
+def format_ass_time(seconds: float) -> str:
+    """Format seconds into ASS timestamp H:MM:SS.cs."""
+    centis = max(0, int(round(seconds * 100)))
+    hrs, rem = divmod(centis, 360_000)
+    mins, rem = divmod(rem, 6_000)
+    secs, cs = divmod(rem, 100)
+    return f"{hrs}:{mins:02d}:{secs:02d}.{cs:02d}"
 
 
-def build_synced_srt(
-    scenes: list[dict],
-    audio_clips: list[tuple[Path, float]],
-    srt_path: Path,
-) -> Path:
-    """Lock every caption line strictly inside its scene's exact measured WAV window."""
-    entries: list[str] = []
+def _caption_font_name() -> str:
+    """Choose a font with full Devanagari + Latin glyph support per OS."""
+    return "Nirmala UI" if platform.system() == "Windows" else "Noto Sans Devanagari"
+
+
+def build_synced_ass(scene_beats: list[list[dict]], ass_path: Path) -> Path:
+    """Generate an ASS subtitle file locked to each beat's exact trimmed WAV window."""
+    font_name = _caption_font_name()
+    header = (
+        "[Script Info]\n"
+        "ScriptType: v4.00+\n"
+        f"PlayResX: {TARGET_WIDTH}\n"
+        f"PlayResY: {TARGET_HEIGHT}\n"
+        "WrapStyle: 2\n\n"
+        "[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
+        "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
+        "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        f"Style: Shorts,{font_name},62,&H0000FFFF,&H00FFFFFF,&H00000000,&H96000000,"
+        "-1,0,0,0,100,100,0,0,1,5,2,2,60,60,300,1\n\n"
+        "[Events]\n"
+        "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+    )
+
+    events: list[str] = []
     cursor = 0.0
-    sub_index = 1
-
-    for scene, (_, scene_duration) in zip(scenes, audio_clips):
-        words = scene["narration_segment"].strip().split()
-        chunks = [" ".join(words[i : i + 4]) for i in range(0, len(words), 4)] or [scene["narration_segment"]]
-        chunk_duration = scene_duration / len(chunks)
-
-        for chunk in chunks:
+    for beats in scene_beats:
+        for beat in beats:
             start_t = cursor
-            end_t = cursor + chunk_duration
-            entries.append(
-                f"{sub_index}\n{format_srt_time(start_t)} --> {format_srt_time(end_t)}\n{chunk}\n"
+            end_t = cursor + beat["duration"]
+            clean_text = beat["text"].replace("\n", " ").strip()
+            events.append(
+                f"Dialogue: 0,{format_ass_time(start_t)},{format_ass_time(end_t)},Shorts,,0,0,0,,{clean_text}"
             )
             cursor = end_t
-            sub_index += 1
 
-    srt_path.write_text("\n".join(entries), encoding="utf-8")
-    return srt_path
+    ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+    return ass_path
+
+
+def _concat_scene_audio(ffmpeg: str, beats: list[dict], out_wav: Path) -> float:
+    """Concatenate a scene's beat WAVs seamlessly and return exact total duration."""
+    concat_file = out_wav.with_suffix(".txt")
+    concat_file.write_text(
+        "\n".join(f"file '{b['wav_path'].resolve().as_posix()}'" for b in beats),
+        encoding="utf-8",
+    )
+    subprocess.run(
+        [
+            ffmpeg,
+            "-y",
+            "-f",
+            "concat",
+            "-safe",
+            "0",
+            "-i",
+            str(concat_file),
+            "-c:a",
+            "pcm_s16le",
+            str(out_wav),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return sum(b["duration"] for b in beats)
 
 
 def _render_scene_segment(
     ffmpeg: str,
     visual_path: Path,
-    audio_wav: Path,
+    scene_wav: Path,
     duration: float,
     idx: int,
     out_segment: Path,
 ) -> None:
-    """Normalize one scene's visual (.mp4 or fallback image) and mux its exact WAV track."""
+    """Normalize scene visual (.mp4 or smooth-pan image) and mux its exact scene WAV."""
     is_video = visual_path.suffix.lower() in {".mp4", ".mov", ".webm"}
     fps = 30
 
@@ -68,18 +109,17 @@ def _render_scene_segment(
         )
         input_args = ["-stream_loop", "-1", "-i", str(visual_path)]
     else:
-        frames = max(30, int(round(duration * fps)))
-        zoom_expr = (
-            "min(zoom+0.0012,1.18)"
+        # Smooth continuous crop-pan (avoids zoompan integer rounding jitter).
+        pan_expr = (
+            f"(iw-{TARGET_WIDTH})*t/{duration:.3f}"
             if idx % 2 == 1
-            else "if(lte(zoom,1.0),1.18,max(1.0,zoom-0.0012))"
+            else f"(iw-{TARGET_WIDTH})*(1-t/{duration:.3f})"
         )
         vf = (
-            f"scale=2160:3840:force_original_aspect_ratio=increase,"
-            f"crop=2160:3840,"
-            f"zoompan=z='{zoom_expr}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-            f"d={frames}:s={TARGET_WIDTH}x{TARGET_HEIGHT}:fps={fps},"
-            f"format=yuv420p"
+            f"crop=iw:ih*0.92:0:0,"
+            f"scale=1240:2204:force_original_aspect_ratio=increase,"
+            f"crop={TARGET_WIDTH}:{TARGET_HEIGHT}:x='{pan_expr}':y='(ih-{TARGET_HEIGHT})/2',"
+            f"fps={fps},format=yuv420p"
         )
         input_args = ["-loop", "1", "-i", str(visual_path)]
 
@@ -89,7 +129,7 @@ def _render_scene_segment(
             "-y",
             *input_args,
             "-i",
-            str(audio_wav),
+            str(scene_wav),
             "-t",
             f"{duration:.3f}",
             "-vf",
@@ -115,38 +155,37 @@ def _render_scene_segment(
             str(out_segment),
         ],
         check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
     )
 
 
 def render_final_short(
     visual_paths: list[Path],
-    audio_clips: list[tuple[Path, float]],
-    scenes: list[dict],
+    scene_beats: list[list[dict]],
     output_mp4: Path,
 ) -> Path:
-    """Concatenate exact-synced scene segments and burn centered Shorts captions."""
+    """Concatenate beat-synced scene segments and burn exact ASS captions."""
     ffmpeg = get_ffmpeg_binary()
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
     work_dir = output_mp4.parent
 
     segment_paths: list[Path] = []
-    for idx, (visual_path, (audio_wav, duration)) in enumerate(zip(visual_paths, audio_clips), start=1):
+    for idx, (visual_path, beats) in enumerate(zip(visual_paths, scene_beats), start=1):
+        scene_wav = work_dir / f"scene_{idx}_audio.wav"
+        scene_duration = _concat_scene_audio(ffmpeg, beats, scene_wav)
         seg_path = work_dir / f"seg_{idx}.mp4"
-        _render_scene_segment(ffmpeg, visual_path, audio_wav, duration, idx, seg_path)
+        _render_scene_segment(ffmpeg, visual_path, scene_wav, scene_duration, idx, seg_path)
         segment_paths.append(seg_path)
 
     concat_list = work_dir / "concat.txt"
     concat_list.write_text(
-        "\n".join(f"file '{p.as_posix()}'" for p in segment_paths),
+        "\n".join(f"file '{p.resolve().as_posix()}'" for p in segment_paths),
         encoding="utf-8",
     )
 
-    srt_path = build_synced_srt(scenes, audio_clips, work_dir / "captions.srt")
-    escaped_srt = srt_path.resolve().as_posix().replace(":", r"\:")
-    subtitle_style = (
-        "FontName=Arial,FontSize=20,Bold=1,PrimaryColour=&H0000FFFF,"
-        "OutlineColour=&H00000000,Outline=2,Shadow=1,Alignment=2,MarginV=85"
-    )
+    ass_path = build_synced_ass(scene_beats, work_dir / "captions.ass")
+    escaped_ass = ass_path.resolve().as_posix().replace(":", r"\:")
 
     subprocess.run(
         [
@@ -159,7 +198,7 @@ def render_final_short(
             "-i",
             str(concat_list),
             "-vf",
-            f"subtitles='{escaped_srt}':force_style='{subtitle_style}'",
+            f"ass='{escaped_ass}'",
             "-c:v",
             "libx264",
             "-preset",
