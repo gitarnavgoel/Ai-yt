@@ -1,11 +1,10 @@
 name: Daily YouTube Shorts Automation
 
 on:
-  schedule:
-    # 12:00 PM IST = 06:30 UTC (Kids slot)
-    - cron: "30 6 * * *"
-    # 5:00 PM IST = 11:30 UTC (Suspense / Daily Life slot)
-    - cron: "30 11 * * *"
+  # Paused automatic daily schedule (uncomment to resume 12:00 PM & 5:00 PM IST runs)
+  # schedule:
+  #   - cron: "30 6 * * *"
+  #   - cron: "30 11 * * *"
   workflow_dispatch:
     inputs:
       slot:
